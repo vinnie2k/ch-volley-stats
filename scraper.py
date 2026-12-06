@@ -24,8 +24,10 @@ UA = "Mozilla/5.0 (ch-volley-stats; consultation statistiques LNA)"
 # Il change quand le site est redéployé : on le redécouvre alors automatiquement.
 GAMES_ACTION = "4f4a04331e8b7f7726ca7b74caf8b2e1358570d4"
 ACTION_CACHE = Path(__file__).parent / "data" / "action_id.txt"
-# Caractères perdus dans les PDF sources eux-mêmes (le « ñ » devient « ? »)
-NAME_FIXES = {"Urue?a Daniel": "Urueña Daniel"}
+# Noms mal saisis dans les PDF sources eux-mêmes : caractère perdu (le « ñ » devient « ? »),
+# prénom placé avant le nom (feuille du match 401108)
+NAME_FIXES = {"Urue?a Daniel": "Urueña Daniel",
+              "William Musolino Nicolas": "Musolino Nicolas William"}
 
 
 def http(url, data=None, headers=None):
@@ -245,6 +247,10 @@ def run(con, a):
     print(f"{len(games)} matchs trouvés")
     played = [g for g in games if upsert_game(con, g, a.season, a.league)]
     con.commit()
+    # Noms corrigés : les fiches déjà en base prennent aussi la bonne orthographe
+    # (OR IGNORE : si la bonne fiche existe déjà, la fusion ci-dessous les réunit)
+    for bad, good in NAME_FIXES.items():
+        con.execute("UPDATE OR IGNORE players SET name=? WHERE name=?", (good, bad))
     # Fiches en double déjà en base (même joueur, orthographe différente selon les feuilles)
     for keep, dup in names.merge_duplicates(con):
         print(f"Joueur en double fusionné : « {dup} » → « {keep} »")
