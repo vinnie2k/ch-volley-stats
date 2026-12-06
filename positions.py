@@ -12,18 +12,14 @@
 """
 import json
 import re
-import unicodedata
 import urllib.request
 from collections import Counter, defaultdict
+
+from names import same_player
 
 BASE = "https://www.volleyball.ch"
 UA = "Mozilla/5.0 (ch-volley-stats; consultation statistiques LNA)"
 LABELS = {"pass": "Passeur", "diagonal": "Diagonal", "out": "Ailier", "middle": "Central", "libero": "Libéro"}
-
-
-def _norm(s):
-    s = unicodedata.normalize("NFKD", s or "")
-    return re.sub(r"[^a-z]", "", "".join(c for c in s if not unicodedata.combining(c)).lower())
 
 
 def fetch_roster(club_id, team_id):
@@ -56,12 +52,13 @@ def apply_rosters(con):
             SELECT p.player_id, p.name,
                    (SELECT number FROM player_game x WHERE x.player_id = p.player_id ORDER BY game_id DESC LIMIT 1) number
             FROM players p WHERE team_id = ?""", (team["team_id"],)).fetchall()
-        by_name = {_norm(p["name"]): p["player_id"] for p in ours}
         by_number = defaultdict(list)
         for p in ours:
             by_number[p["number"]].append(p["player_id"])
         for o in roster:
-            pid = by_name.get(_norm(f'{o["lastName"]} {o["firstName"]}'))
+            # Nom officiel, avec les mêmes tolérances que les feuilles (accents, prénoms en plus)
+            hits = [p["player_id"] for p in ours if same_player(p["name"], f'{o["lastName"]} {o["firstName"]}')]
+            pid = hits[0] if len(hits) == 1 else None
             if pid is None and len(by_number.get(o.get("number"), [])) == 1:
                 pid = by_number[o["number"]][0]   # nom orthographié autrement, même numéro
             if pid is None:

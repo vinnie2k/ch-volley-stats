@@ -13,6 +13,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import db
+import names
 import parse_stats
 import positions
 
@@ -190,11 +191,17 @@ def import_stats(con, game_id, home_id, away_id, pdf_path, n_sets):
     con.execute("DELETE FROM team_game WHERE game_id=?", (game_id,))
     con.execute("DELETE FROM team_phase WHERE game_id=?", (game_id,))
     for team, team_id in zip(teams, (home_id, away_id)):  # le PDF liste l'équipe recevante en premier
+        on_sheet = set()
         for p in team["players"]:
             p["name"] = NAME_FIXES.get(p["name"], p["name"])
-            con.execute("INSERT OR IGNORE INTO players(team_id, name) VALUES (?,?)", (team_id, p["name"]))
-            pid = con.execute("SELECT player_id FROM players WHERE team_id=? AND name=?",
-                              (team_id, p["name"])).fetchone()[0]
+            # Même joueur sous une autre orthographe (« Lois » / « Loïs », prénom en plus ou en moins)
+            pid = names.find_player(con, team_id, p["name"], exclude=on_sheet)
+            if pid is None:
+                pid = con.execute("INSERT INTO players(team_id, name) VALUES (?,?)",
+                                  (team_id, p["name"])).lastrowid
+            else:
+                names.rename(con, pid, p["name"])
+            on_sheet.add(pid)
             cols = ["game_id", "player_id", "team_id"] + [k for k in p if k != "name"]
             con.execute(f"INSERT INTO player_game({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
                         [game_id, pid, team_id] + [p[k] for k in p if k != "name"])
@@ -237,6 +244,10 @@ def run(con, a):
     games = fetch_games(a.season, a.league)
     print(f"{len(games)} matchs trouvés")
     played = [g for g in games if upsert_game(con, g, a.season, a.league)]
+    con.commit()
+    # Fiches en double déjà en base (même joueur, orthographe différente selon les feuilles)
+    for keep, dup in names.merge_duplicates(con):
+        print(f"Joueur en double fusionné : « {dup} » → « {keep} »")
     con.commit()
 
     done = {r[0] for r in con.execute("SELECT game_id FROM games WHERE stats_status='ok'")}
