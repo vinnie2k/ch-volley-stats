@@ -64,6 +64,7 @@ Onglets : classement, matchs (avec feuille détaillée et lien vers le PDF offic
 | `scraper.py` | liste des matchs, téléchargement des PDF, import |
 | `parse_stats.py` | lecture du PDF par coordonnées (`python parse_stats.py data/pdf/401087.pdf` pour tester) |
 | `db.py` | schéma SQLite |
+| `names.py` | identité des joueurs malgré les variantes de nom des feuilles |
 | `server.py` | API JSON + fichiers statiques |
 | `static/index.html` | interface |
 
@@ -75,6 +76,11 @@ Onglets : classement, matchs (avec feuille détaillée et lien vers le PDF offic
 - Les % de réception agrégés sont recalculés en pondérant par le nombre de réceptions, à partir des
   % arrondis du PDF : ils peuvent différer d'un point des valeurs exactes.
 - Un joueur est identifié par (équipe, nom) : un transfert en cours de saison crée deux fiches.
+  Les variantes d'orthographe d'une feuille à l'autre sont rattachées au même joueur (`names.py`) :
+  accents et casse (« Lois » / « Loïs »), prénoms en plus ou en moins (« Musolino Nicolas » /
+  « Musolino Nicolas William », au moins deux mots communs). Deux noms présents sur une même feuille
+  restent deux joueurs ; un nom court compatible avec plusieurs noms longs reste à part. Le nom
+  affiché est le plus complet. Les doublons déjà en base sont fusionnés à chaque passage du scraper.
 - Sets joués = sets commencés dans le six de base (chiffre dans la colonne du set) ou entrés en
   remplacement (petit rectangle dessiné dans la colonne). Un libéro sans marque est compté sur tout
   le match s'il a des actions ; un autre joueur avec des actions mais sans marque (erreur de saisie)
